@@ -12,6 +12,11 @@ LABEL org.opencontainers.image.title="devops-careguide" \
       org.opencontainers.image.source="https://github.com/mujtahid3996/DevOps_CareGuide"
 ENV NODE_ENV=production PORT=8080 APP_VERSION=${APP_VERSION}
 WORKDIR /app
+# Patch OpenSSL CVE and remove npm (not needed at runtime)
+# hadolint ignore=DL3017
+RUN apk upgrade --no-cache libssl3 libcrypto3 \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
