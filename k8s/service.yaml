@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-careguide
+spec:
+  selector:
+    app: devops-careguide
+  ports:
+    - port: 80
+      targetPort: http
