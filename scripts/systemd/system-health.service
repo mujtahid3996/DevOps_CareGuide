@@ -1,0 +1,9 @@
+[Unit]
+Description=System health check
+
+[Service]
+Type=oneshot
+Environment=LOG_FILE=/var/log/health_log.txt
+ExecStart=/usr/local/bin/system_health.sh --json
+# Exit 1 is a warning, not a failed unit
+SuccessExitStatus=1
