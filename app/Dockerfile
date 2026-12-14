@@ -1,16 +1,22 @@
-# Build stage
-FROM node:24-alpine AS builder
+# Stage 1: শুধু production dependency install
+FROM node:24.14.0-alpine AS deps
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-# Run stage
-FROM node:24-alpine
+# Stage 2: চালানোর image
+FROM node:24.14.0-alpine
+ARG APP_VERSION=1.0.0
+LABEL org.opencontainers.image.title="devops-careguide" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.source="https://github.com/mujtahid3996/DevOps_CareGuide"
+ENV NODE_ENV=production PORT=8080 APP_VERSION=${APP_VERSION}
 WORKDIR /app
-COPY --from=builder /app/node_modules ./node_modules
-COPY . .
-ENV PORT=8080
-ENV LOG_LEVEL=info
-ENV APP_ENV=production
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY src ./src
+USER node
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:${PORT}/health || exit 1
 CMD ["node", "src/server.js"]
