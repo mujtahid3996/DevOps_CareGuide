@@ -10,7 +10,7 @@ A small Node.js service taken from source to a containerised, tested, scanned, d
 | Observability stack | Done and run locally |
 | Kubernetes | Done and run on a local kind cluster |
 | Health script | Done |
-| Terraform and deploy pipeline | TODO: update after apply |
+| Terraform (staging) and deploy pipeline | Done: applied, deployed through GitHub Actions, then destroyed |
 
 ## Prerequisites
 Docker Desktop (with Kubernetes, kind), Node.js 24, kubectl, Terraform >= 1.10, AWS CLI.
@@ -30,7 +30,7 @@ Grafana: http://localhost:3000, login from `.env`. Dashboards: Application, Host
 | APP_ENV | development | Environment name |
 | APP_VERSION | 1.0.0 | Reported by `/` |
 
-Final image size: TODO (`docker images devops-careguide`)
+Final image size: **<IMAGE_SIZE>** (`docker images devops-careguide`, Alpine based, multi-stage, production dependencies only).
 
 ## Tests
 ```bash
@@ -62,6 +62,27 @@ terraform destroy -var-file=staging.tfvars
 ```
 For production use `production.tfvars`, another state key and `init -reconfigure`.
 
+What it creates: one EC2 instance (Amazon Linux 2023, IMDSv2 required, encrypted disk) in the default VPC, a security group that allows only port 80, an instance role limited to SSM and one CloudWatch log group, the log group with a retention period, the GitHub OIDC provider and a deploy role. State is in S3 with versioning and native state locking (`use_lockfile`). Staging and production use the same code with different `.tfvars` files.
+
+The instance has no SSH. Access and deployments go through SSM.
+
+### Evidence
+Resources were applied, tested and then destroyed to avoid cost. The AWS resources no longer exist.
+
+| Evidence | File |
+|---|---|
+| Clean plan, state and outputs | `docs/terraform-plan.png` |
+| Destroy output | `docs/terraform-destroy.png` |
+| EC2 instance running | `docs/aws-ec2.png` |
+| App on the instance, `/` | `docs/ec2-app-root.png` |
+| App on the instance, `/health` | `docs/ec2-app-health.png` |
+| Container logs in CloudWatch | `docs/aws_logs.png` |
+
+![EC2 instance](docs/aws-ec2.png)
+![App root](docs/ec2-app-root.png)
+![App health](docs/ec2-app-health.png)
+![CloudWatch logs](docs/aws_logs.png)
+
 ## Pipeline configuration
 No long-lived secrets. `GITHUB_TOKEN` pushes to GHCR, and AWS access uses OIDC.
 Set these repository **variables** (Settings, Secrets and variables, Actions):
@@ -73,6 +94,17 @@ Set these repository **variables** (Settings, Secrets and variables, Actions):
 | INSTANCE_ID | `terraform output instance_id` |
 
 The GHCR package must be public so that EC2 can pull it without a token.
+
+The `deploy` job runs only when `AWS_ROLE_ARN` is set. After the AWS resources were destroyed I removed these variables, so the job is skipped and the pipeline stays green. Build and push still run on every merge to `main`.
+
+### Pipeline evidence
+![Deploy run](docs/deploy-run.png)
+![Deploy through SSM](docs/deploy_through_ssm.png)
+![Layer cache in the second run](docs/build-cache.png)
+![Image tags and platforms in GHCR](docs/ghcr-tags.png)
+
+### Problem I hit: OIDC `sub` claim
+The first deploy failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, although the role ARN, region, provider and audience were correct. For repositories created after July 2026, GitHub puts immutable owner and repository IDs into the `sub` claim (`repo:owner@id/repo@id:ref:refs/heads/main`), so my trust policy for `repo:owner/repo:ref:refs/heads/main` no longer matched. I checked the provider and the policy first, then changed the condition to `StringLike` with both formats and pinned the IDs in `staging.tfvars`. The second run passed.
 
 ## Kubernetes
 ```bash
@@ -100,7 +132,7 @@ Waiting for deployment "devops-careguide" rollout to finish: 1 old replicas are 
 deployment "devops-careguide" successfully rolled out
 deployment.apps/devops-careguide rolled back
 ```
-Zero-downtime check (in-cluster request loop during the update): TODO add FAIL count.
+Zero-downtime check: a pod inside the cluster requested the service twice per second during the update. Failed requests: **<FAIL_COUNT>**. `maxUnavailable: 0` and the readiness probe keep the old pods serving until the new ones are ready.
 
 ### Changes for EKS
 AWS Load Balancer Controller for ingress, External Secrets with AWS Secrets Manager, Karpenter or Cluster Autoscaler for nodes, IRSA or Pod Identity for IAM, images in ECR, replicas spread across availability zones with a PodDisruptionBudget.
@@ -158,6 +190,8 @@ Alerts are visible in Prometheus and Grafana; no notification channel is configu
 ## Deployment and rollback
 A PR must pass all checks, then merges to `main`. The pipeline builds, pushes and runs `deploy.sh` over SSM. The script keeps the previous image, checks `/health`, and restores the previous image on failure. Manual rollback: run `deploy.sh <old-sha>` through SSM. A single instance has a few seconds of downtime during a deploy.
 
+**Tested:** the successful deploy path through SSM (see the evidence above). **Not tested:** the automatic rollback branch of `deploy.sh` on a real failing image. The logic is there (restore the previous image and check `/health` again), but I did not have time to break a release on purpose, so treat it as unproven.
+
 ## Security
 Non-root container, read-only root filesystem, dropped capabilities in Kubernetes. No SSH, IMDSv2 required, encrypted disk. OIDC instead of access keys, instance role limited to SSM and one log group. Only port 80 is open on EC2. Traffic is plain HTTP; TLS is not configured.
 
@@ -170,7 +204,14 @@ Non-root container, read-only root filesystem, dropped capabilities in Kubernete
 Check the AWS Pricing Calculator before relying on these numbers.
 
 ## With more time
-HTTPS with a load balancer, two instances or ECS, Alertmanager with Slack, image signing and SBOM, pinning actions and base images by SHA, protected production environment with approval.
+Run the rollback on a deliberately broken image, use a non-root identity with MFA instead of the root user in the AWS console, HTTPS with a load balancer, two instances or ECS, Alertmanager with Slack, image signing and SBOM, pinning actions and base images by SHA, protected production environment with approval.
 
 ## Use of AI
-I used Claude for planning, explanations, code review and much of the code and configuration, including the metrics module, tests, pipeline, observability stack, Kubernetes manifests, health script, Terraform and this README draft. I ran the steps myself and fixed issues as they came up.
+I used AI tools during this task, as the task allows.
+
+| Tool | Used for |
+|---|---|
+| Claude (free plan, Sonnet 5.5) | Planning the steps, explaining concepts, and drafting much of the code and configuration: the metrics module, tests, Dockerfile, CI workflows, observability stack, Kubernetes manifests, health script, Terraform and this README. It also helped me debug the Trivy findings and the OIDC `sub` claim failure. |
+| OpenCode with NVIDIA Nemotron 3 Ultra (free) | A second opinion for code review and for re-checking configuration. |
+
+I ran every step myself on my own machine and AWS account, read the errors, and fixed what failed. The Trivy findings, the OIDC trust policy problem and the screenshots come from my own runs. I can explain every part of the submission. I did not run the automatic rollback in `deploy.sh` on a failing image, which is stated above.
