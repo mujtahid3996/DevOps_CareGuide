@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+cat >/etc/careguide.env <<'CONF'
+REGION=${region}
+LOG_GROUP=${log_group}
+IMAGE_REPO=${image_repo}
+APP_ENV=${app_env}
+CONF
+
+echo '${deploy_script}' | base64 -d >/usr/local/bin/deploy.sh
+chmod +x /usr/local/bin/deploy.sh
+
+# The first run can fail if the image is not published yet
+/usr/local/bin/deploy.sh '${image_tag}' || echo "Initial deploy skipped"
