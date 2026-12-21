@@ -119,20 +119,63 @@ The HPA needs metrics-server (on kind, add `--kubelet-insecure-tls`). The Ingres
 The Secret is created from the command line and is never committed. The app does not use it yet; it shows the mechanism.
 
 ### Rolling update and rollback
+### Rolling update and rollback
+
+All commands run against the `careguide` namespace of the local kind cluster. The container is named `app`.
+
+**1. Rolling update from 1.0.0 to 2.0.0**
+
 ```bash
-docker build --build-arg APP_VERSION=2.0.0 -t devops-careguide:2.0.0 ./app
-kubectl -n careguide set image deploy/devops-careguide app=devops-careguide:2.0.0
-kubectl -n careguide rollout status deploy/devops-careguide
-kubectl -n careguide rollout undo deploy/devops-careguide
+kubectl -n careguide set image deployment/devops-careguide app=devops-careguide:2.0.0
+kubectl -n careguide rollout status deployment/devops-careguide
 ```
-Output:
+
+Output (trimmed):
+
 ```
-Waiting for deployment "devops-careguide" rollout to finish: 1 out of 2 new replicas have been updated...
+deployment.apps/devops-careguide image updated
 Waiting for deployment "devops-careguide" rollout to finish: 1 old replicas are pending termination...
 deployment "devops-careguide" successfully rolled out
-deployment.apps/devops-careguide rolled back
 ```
-Zero-downtime check: a pod inside the cluster requested the service twice per second during the update. Failed requests: **<FAIL_COUNT>**. `maxUnavailable: 0` and the readiness probe keep the old pods serving until the new ones are ready.
+
+**2. Zero-downtime check**
+
+While the update ran, a busybox pod inside the cluster called the Service (not a port-forward, which pins to one pod) twice per second:
+
+```bash
+kubectl -n careguide run loadtest --image=busybox:1.37 -- sh -c 'while true; do wget -qO- -T 2 http://devops-careguide/ || echo FAIL; echo; sleep 0.5; done'
+```
+
+| Result | Value |
+|---|---|
+| Requests sent | 237 |
+| Failed requests | **0** |
+| Served by `1.0.0` | 124 |
+| Served by `2.0.0` | 113 |
+
+Both versions answered requests during the rollout, and none failed. `maxUnavailable: 0` and the readiness probe on `/health` keep the old pods serving until the new ones are ready.
+
+**3. Rollback**
+
+```bash
+kubectl -n careguide rollout undo deployment/devops-careguide
+kubectl -n careguide rollout status deployment/devops-careguide
+kubectl -n careguide get deploy devops-careguide -o jsonpath="{.spec.template.spec.containers[0].image}"
+```
+
+Output (trimmed):
+
+```
+deployment.apps/devops-careguide rolled back
+deployment "devops-careguide" successfully rolled out
+devops-careguide:1.0.0
+```
+
+Notes:
+
+- kubectl warns that `rollout undo` does not update the `last-applied-configuration` annotation, because the Deployment was created with `kubectl apply`. In production I would roll back by reverting the commit in Git and re-applying (GitOps), so the repository stays the source of truth.
+- The rollback was verified by the image tag, not under load. The load test covers the forward update only.
+
 
 ### Changes for EKS
 AWS Load Balancer Controller for ingress, External Secrets with AWS Secrets Manager, Karpenter or Cluster Autoscaler for nodes, IRSA or Pod Identity for IAM, images in ECR, replicas spread across availability zones with a PodDisruptionBudget.
