@@ -30,7 +30,7 @@ Grafana: http://localhost:3000, login from `.env`. Dashboards: Application, Host
 | APP_ENV | development | Environment name |
 | APP_VERSION | 1.0.0 | Reported by `/` |
 
-Final image size: **<IMAGE_SIZE>** (`docker images devops-careguide`, Alpine based, multi-stage, production dependencies only).
+Final image size: **244MB** (`docker images devops-careguide`, Alpine based, multi-stage, production dependencies only).
 
 ## Tests
 ```bash
