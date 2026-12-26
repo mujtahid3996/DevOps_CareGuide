@@ -258,3 +258,31 @@ I used AI tools during this task, as the task allows.
 | OpenCode with NVIDIA Nemotron 3 Ultra (free) | A second opinion for code review and for re-checking configuration. |
 
 I ran every step myself on my own machine and AWS account, read the errors, and fixed what failed. The Trivy findings, the OIDC trust policy problem and the screenshots come from my own runs. I can explain every part of the submission. I did not run the automatic rollback in `deploy.sh` on a failing image, which is stated above.
+
+
+## Bonus: Monitoring on Kubernetes (kube-prometheus-stack)
+
+The `kube-prometheus-stack` Helm chart (release `monitoring`, namespace `monitoring`) was already running in my local kind cluster from earlier practice. For this task I connected it to the app. The stack itself is not part of the assessment deliverable.
+
+Install (for reference):
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace
+```
+
+Scraping the app: `k8s/monitoring/podmonitor.yaml` is a `PodMonitor` that tells the Prometheus operator to scrape `/metrics` on the pods labelled `app=devops-careguide`. The `release: monitoring` label is required, because the chart's Prometheus only selects monitors carrying it. I used a `PodMonitor` instead of a `ServiceMonitor` so the existing Service manifest stays unchanged.
+
+```bash
+kubectl apply -f k8s/monitoring/podmonitor.yaml
+```
+
+Prometheus targets: both pods are `UP`.
+
+![Targets](docs/prometheus-targets-careguide.png)
+
+Request rate, error rate and p95 latency from the app's own metrics (`http_requests_total`, `http_request_errors_total`, `http_request_duration_seconds`), under a small in-cluster load:
+
+![Request rate](docs/k8s-prom-request-rate.png)
+![Error rate](docs/k8s-prom-error-rate.png)
+![Latency p95](docs/k8s-prom-latency-p95.png)

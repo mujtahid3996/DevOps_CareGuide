@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: devops-careguide
+  namespace: careguide
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: devops-careguide
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
