@@ -12,6 +12,13 @@ A small Node.js service taken from source to a containerised, tested, scanned, d
 | Health script | Done |
 | Terraform (staging) and deploy pipeline | Done: applied, deployed through GitHub Actions, then destroyed |
 
+### Bonus work (added after submission)
+The version submitted for the assessment is tagged `submission-v1`. The items below were added afterwards.
+
+| Area | State |
+|---|---|
+| Monitoring on Kubernetes (kube-prometheus-stack) | Done: existing stack in the local kind cluster, wired to the app with a `PodMonitor`, see [Bonus: Monitoring on Kubernetes](#bonus-monitoring-on-kubernetes-kube-prometheus-stack) |
+
 ## Prerequisites
 Docker Desktop (with Kubernetes, kind), Node.js 24, kubectl, Terraform >= 1.10, AWS CLI.
 
