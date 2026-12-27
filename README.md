@@ -89,6 +89,7 @@ Resources were applied, tested and then destroyed to avoid cost. The AWS resourc
 ![App root](docs/ec2-app-root.png)
 ![App health](docs/ec2-app-health.png)
 ![CloudWatch logs](docs/aws_logs.png)
+![Successful Deploy proof](docs/deploy-run.png)
 
 ## Pipeline configuration
 No long-lived secrets. `GITHUB_TOKEN` pushes to GHCR, and AWS access uses OIDC.
