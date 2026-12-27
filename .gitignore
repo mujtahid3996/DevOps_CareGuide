@@ -10,3 +10,4 @@ health_log.txt*
 .terraform/
 *.tfstate*
 tfplan
+.continue/
